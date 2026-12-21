@@ -711,6 +711,7 @@ if submitted:
         }
         st.session_state["profile"] = athlete
         prompt_text = build_prompt(athlete, feature, output_format)
+        used_model = ""
 
         st.markdown(f"### Running prompt {feature['id']:02d} - {feature['name']}")
         st.caption(
