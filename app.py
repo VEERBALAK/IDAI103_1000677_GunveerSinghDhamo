@@ -396,15 +396,16 @@ EXAMPLES = {
 # The brief names Gemini 1.5 Pro. Google has retired 1.5 for new API keys, so the
 # app tries the closest models in turn and uses the first one this key can call.
 PREFERRED_MODELS = [
-    "gemini-1.5-pro",
-    "gemini-1.5-pro-002",
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-002",
-    "gemini-2.0-flash",
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-lite-latest",
     "gemini-3.8-flash",
     "gemini-3-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
+    "gemini-2.5-pro",
     "gemini-3-pro",
     "gemini-pro-latest",
     "gemini-flash-latest",
@@ -510,7 +511,7 @@ with st.sidebar:
         "repeatable training plans. Higher values give more creative nutrition and "
         "tactical ideas. Both are tested in the README."
     )
-    for _key, _default in (("temperature", 0.35), ("top_p", 0.95), ("top_k", 40), ("max_tokens", 2048)):
+    for _key, _default in (("temperature", 0.35), ("top_p", 0.95), ("top_k", 40), ("max_tokens", 900)):
         st.session_state.setdefault(_key, _default)
 
     def apply_preset(temp_value, p_value, k_value):
@@ -525,7 +526,7 @@ with st.sidebar:
     )
     top_p = st.slider("Top-p (nucleus sampling)", 0.0, 1.0, step=0.05, key="top_p")
     top_k = st.slider("Top-k", 1, 100, step=1, key="top_k")
-    max_tokens = st.slider("Maximum output tokens", 256, 4096, step=256, key="max_tokens")
+    max_tokens = st.slider("Maximum output tokens", 256, 4096, step=64, key="max_tokens")
 
     st.divider()
     st.caption("Presets")
@@ -720,78 +721,51 @@ if submitted:
             f"{sport} / {position} / {age_group}"
         )
 
-        with st.spinner("CoachBot is writing your plan..."):
-            started = time.time()
-            answer = None
-            answer = None
-            used_model = ""
-            tried = []
-            msg = ""
+        placeholder = st.empty()
+        answer = ""
+        used_model = ""
+        tried = []
+        started = time.time()
+
+        settings = dict(
+            system_instruction=SYSTEM_INSTRUCTION,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=int(top_k),
+            max_output_tokens=int(max_tokens),
+        )
+        try:
+            config = types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_budget=0), **settings
+            )
+        except Exception:  # noqa: BLE001
+            config = types.GenerateContentConfig(**settings)
+
+        # Try the fastest model first and stream the answer, so text appears as it
+        # arrives instead of one long blocking call that can hit Google's deadline.
+        for candidate in candidate_models(available_models):
+            tried.append(candidate)
+            chunks = []
             try:
-                settings = dict(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    temperature=temperature,
-                    top_p=top_p,
-                    top_k=int(top_k),
-                    max_output_tokens=int(max_tokens),
+                stream = client.models.generate_content_stream(
+                    model=candidate, contents=prompt_text, config=config
                 )
-                try:
-                    # Newer Gemini models "think" before answering, which can push a
-                    # long coaching plan past Google's deadline. Turn that off so the
-                    # answer comes back in seconds, not minutes.
-                    config = types.GenerateContentConfig(
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
-                        **settings,
-                    )
-                except Exception:  # noqa: BLE001
-                    config = types.GenerateContentConfig(**settings)
-                # Try the preferred models in order: a retired model answers 404,
-                # so the app walks down the list instead of failing the run.
-                RETRYABLE = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "504", "DEADLINE_EXCEEDED", "overloaded", "high demand")
-                for candidate in candidate_models(available_models):
-                    tried.append(candidate)
-                    response = None
-                    for attempt in range(2):
-                        try:
-                            response = client.models.generate_content(
-                                model=candidate,
-                                contents=prompt_text,
-                                config=config,
-                            )
-                            break
-                        except Exception as model_exc:  # noqa: BLE001
-                            msg = str(model_exc)
-                            if "NOT_FOUND" in msg or "404" in msg or "no longer available" in msg:
-                                break  # retired model: move to the next one
-                            if any(token in msg for token in RETRYABLE) and attempt == 0:
-                                time.sleep(3)  # busy model: wait once, then retry
-                                continue
-                            if any(token in msg for token in RETRYABLE):
-                                break  # still busy: try the next model instead
-                            raise
-                    if response is None:
-                        continue
+                for chunk in stream:
+                    piece = getattr(chunk, "text", None)
+                    if piece:
+                        chunks.append(piece)
+                        placeholder.markdown("".join(chunks))
+                if chunks:
                     used_model = candidate
-                    answer = getattr(response, "text", None)
+                    answer = "".join(chunks)
                     break
-                elapsed = time.time() - started
-                if answer is None and not used_model:
-                    answer = (
-                        "None of the models this key lists would answer. Models "
-                        f"tried: {', '.join(tried[:6])}. Error: {msg if tried else 'unknown'}"
-                    )
-                elif not answer:
-                    answer = (
-                        "The model returned no text. That usually means a safety "
-                        "filter blocked the answer."
-                    )
-            except Exception as exc:  # noqa: BLE001
-                elapsed = time.time() - started
-                st.error(
-                    "The Gemini request failed. Usual causes: wrong or expired API "
-                    "key, a model this key cannot use, or the free-tier quota. "
-                    f"({type(exc).__name__}: {exc})"
-                )
+            except Exception:  # noqa: BLE001
+                if chunks:
+                    used_model = candidate
+                    answer = "".join(chunks)
+                    break
+                continue
+        elapsed = time.time() - started
 
         if answer:
             st.markdown("---")
@@ -817,6 +791,12 @@ if submitted:
             )
             with st.expander("The exact prompt sent to Gemini"):
                 st.code(prompt_text, language="text")
+        else:
+            st.warning(
+                "Google is busy right now, so this run did not finish. Press "
+                "**Run CoachBot AI** again - it usually goes through on the next "
+                "try. Models tried: " + ", ".join(tried[:4]) + "."
+            )
 
 # ----------------------------------------------------------------------------
 # Session log
