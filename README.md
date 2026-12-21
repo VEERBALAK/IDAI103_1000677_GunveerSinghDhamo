@@ -97,6 +97,15 @@ session log, so the response is always traceable to a specific model.
 | Timeouts | 45s per model, at most 3 models, 70s per run | A run either answers or fails with a plain message inside about a minute. |
 | Safety config | system instruction with explicit youth-safety rules | Loads by age group, no supplements, no diagnosis, injury as a constraint. |
 
+### The Gemini API key
+
+![The Gemini API key details panel in Google AI Studio, with the key value hidden](02_api_key.jpg)
+
+The key was created in Google AI Studio (aistudio.google.com/app/apikey). The key value in this
+screenshot is deliberately covered: a key is a password, and it must never appear in a repository,
+a screenshot or a submission document. The app reads it at run time from Streamlit Cloud under
+Settings -> Secrets as `GEMINI_API_KEY`, so the repository contains code, not credentials.
+
 **Failure behaviour.** If every model is busy the app does not dump a raw API error
 on the user. It says: *"Google is busy right now, so this run did not finish. Press
 Run CoachBot AI again — it usually goes through on the next try"* and lists the
