@@ -551,6 +551,14 @@ except Exception as exc:  # noqa: BLE001
         f"model. ({type(exc).__name__})"
     )
 
+with st.sidebar:
+    st.divider()
+    st.caption(f"Model in use: **{active_model or 'default (gemini-1.5-pro)'}**")
+    st.caption(
+        "Prompts available: 13 | Temperature, top-p and top-k are sent to the "
+        "Gemini API on every run."
+    )
+
 with st.expander("What can CoachBot do? (13 prompts)"):
     st.table(
         pd.DataFrame(
