@@ -490,7 +490,7 @@ with st.sidebar:
         "repeatable training plans. Higher values give more creative nutrition and "
         "tactical ideas. Both are tested in the README."
     )
-    for _key, _default in (("temperature", 0.35), ("top_p", 0.95), ("top_k", 40), ("max_tokens", 900)):
+    for _key, _default in (("temperature", 0.35), ("top_p", 0.95), ("top_k", 40), ("max_tokens", 600)):
         st.session_state.setdefault(_key, _default)
 
     def apply_preset(temp_value, p_value, k_value):
@@ -665,7 +665,7 @@ with st.form("athlete_form"):
     feature_label = st.selectbox("Prompt", labels, index=0)
     output_format = st.radio(
         "Output style",
-        ["Coach-style plan", "Table first, then notes", "Short and punchy"],
+        ["Short and punchy", "Coach-style plan", "Table first, then notes"],
         horizontal=True,
     )
     submitted = st.form_submit_button("Run CoachBot AI", type="primary")
