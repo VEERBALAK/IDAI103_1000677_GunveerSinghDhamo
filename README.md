@@ -89,12 +89,13 @@ session log, so the response is always traceable to a specific model.
 
 | Setting | Value | Why |
 |---|---|---|
-| Model selection | fast tier first: `gemini-2.5-flash-lite`, `gemini-flash-lite-latest`, `gemini-3.8-flash`, then `gemini-2.5-flash`, then larger models | A coaching answer has to arrive in under a minute on a school wifi. Retired models answer 404 and the app moves on; a busy model is retried once, then skipped. |
+| Model selection | `gemini-3.5-flash` first (the model his FA2 app uses and the one that answers fastest on this key), then the flash-lite tier, then larger models | A coaching answer has to arrive in under a minute on a school wifi. Retired models answer 404 and the app moves on; a busy model is retried once, then skipped. |
 | Temperature | default 0.35, user-controlled 0.0–1.0, presets 0.2 / 0.5 / 0.85 | 0.2 for plans, diagnosis and recovery work; 0.5 for a balanced plan; 0.85 for nutrition, tactics and mental routines. |
 | Top-p (nucleus) | default 0.95, preset 0.9 with the Safe preset | Tightens vocabulary without making the coach repetitive. |
 | Top-k | default 40, preset 20 with Safe | Narrows the candidate tokens for the conservative plans. |
-| Max output tokens | default 900 (slider 256–4096) | 2048-token answers exceeded Google's response deadline on the free tier; 900 returns a complete plan in about 45 seconds. |
+| Max output tokens | default 600 (slider 256–4096) | 2048-token answers exceeded Google's response deadline on the free tier; a short answer returns in well under a minute. |
 | Thinking | disabled (`thinking_budget=0`) where the model supports it | A "thinking" model spent the whole deadline before emitting a single token. |
+| Output style | default "Short and punchy" | A short answer arrives sooner and is easier to act on; the longer styles stay one click away. |
 | Transport | streaming (`generate_content_stream`) | Text appears as it arrives, so the user sees progress instead of a spinner. |
 | Timeouts | 45s per model, at most 3 models, 70s per run | A run either answers or fails with a plain message inside about a minute. |
 | Safety config | system instruction with explicit youth-safety rules | Loads by age group, no supplements, no diagnosis, injury as a constraint. |
@@ -215,7 +216,7 @@ having a bad minute, not on the hope that Google is never busy.
 ![CoachBot AI answering prompt 02 for a cricket fast bowler](01_demo_answer.png)
 
 The screenshot above is the live app returning prompt 02 for the cricket fast bowler: model
-gemini-2.5-flash-lite, temperature 0.2, top-p 0.9, top-k 20, 900 tokens. The sidebar holds the
+gemini-2.5-flash-lite, temperature 0.2, top-p 0.9, top-k 20, 600 tokens. The sidebar holds the
 temperature, top-p and top-k controls and names the model in use; the running prompt is named above
 the answer; the session log below the answer records every run with its parameters and exports to CSV.
 
