@@ -379,6 +379,7 @@ EXAMPLES = {
 # The brief names Gemini 1.5 Pro. Google has retired 1.5 for new API keys, so the
 # app tries the closest models in turn and uses the first one this key can call.
 PREFERRED_MODELS = [
+    "gemini-3.5-flash",
     "gemini-2.5-flash-lite",
     "gemini-flash-lite-latest",
     "gemini-3.8-flash",
@@ -439,17 +440,13 @@ def pick_model(available):
 
 
 def candidate_models(available):
-    """Every model worth trying, best first: the ones we prefer that the key lists,
-    then anything else the key lists, then the built-in order as a last resort."""
-    order = []
-    for name in PREFERRED_MODELS:
-        if name in available:
-            order.append(name)
+    """Every model worth trying, best first. The preferred list is tried even when
+    list_models() does not advertise it: list_models is a curated catalogue, and a
+    model that answers when called directly can be missing from it."""
+    order = list(PREFERRED_MODELS)
     for name in available:
         if name not in order:
             order.append(name)
-    if not order:
-        order = list(PREFERRED_MODELS[:4])
     return order
 
 
