@@ -21,6 +21,8 @@ running.
 
 ![CoachBot AI answering prompt 02 for a cricket fast bowler](01_demo_answer.png)
 
+**Submission document:** [CoachBot_AI_Submission_1000677_GunveerSinghDhamo.pdf](CoachBot_AI_Submission_1000677_GunveerSinghDhamo.pdf) — the PDF submitted for assessment, with the GitHub link, the student details and the candidate registration number.
+
 ---
 
 ## 1. The problem this solves
