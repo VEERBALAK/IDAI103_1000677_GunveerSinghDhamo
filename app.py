@@ -728,16 +728,26 @@ if submitted:
             tried = []
             msg = ""
             try:
-                config = types.GenerateContentConfig(
+                settings = dict(
                     system_instruction=SYSTEM_INSTRUCTION,
                     temperature=temperature,
                     top_p=top_p,
                     top_k=int(top_k),
                     max_output_tokens=int(max_tokens),
                 )
+                try:
+                    # Newer Gemini models "think" before answering, which can push a
+                    # long coaching plan past Google's deadline. Turn that off so the
+                    # answer comes back in seconds, not minutes.
+                    config = types.GenerateContentConfig(
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        **settings,
+                    )
+                except Exception:  # noqa: BLE001
+                    config = types.GenerateContentConfig(**settings)
                 # Try the preferred models in order: a retired model answers 404,
                 # so the app walks down the list instead of failing the run.
-                RETRYABLE = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "overloaded", "high demand")
+                RETRYABLE = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "504", "DEADLINE_EXCEEDED", "overloaded", "high demand")
                 for candidate in candidate_models(available_models):
                     tried.append(candidate)
                     response = None
