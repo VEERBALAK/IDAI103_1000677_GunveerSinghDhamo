@@ -393,16 +393,19 @@ EXAMPLES = {
 # ----------------------------------------------------------------------------
 # API key and model resolution
 # ----------------------------------------------------------------------------
+# The brief names Gemini 1.5 Pro. Google has retired 1.5 for new API keys, so the
+# app tries the closest models in turn and uses the first one this key can call.
 PREFERRED_MODELS = [
     "gemini-1.5-pro",
     "gemini-1.5-pro-002",
     "gemini-1.5-flash",
     "gemini-1.5-flash-002",
     "gemini-2.0-flash",
-    "gemini-2.5-pro",
     "gemini-2.5-flash",
-    "gemini-3-pro-preview",
+    "gemini-2.5-pro",
+    "gemini-3.8-flash",
     "gemini-3-flash",
+    "gemini-3-pro",
     "gemini-pro-latest",
     "gemini-flash-latest",
 ]
@@ -449,6 +452,21 @@ def pick_model(available):
         if "flash" in name or "pro" in name:
             return name
     return available[0] if available else ""
+
+
+def candidate_models(available):
+    """Every model worth trying, best first: the ones we prefer that the key lists,
+    then anything else the key lists, then the built-in order as a last resort."""
+    order = []
+    for name in PREFERRED_MODELS:
+        if name in available:
+            order.append(name)
+    for name in available:
+        if name not in order:
+            order.append(name)
+    if not order:
+        order = list(PREFERRED_MODELS[:4])
+    return order
 
 
 def build_prompt(athlete, feature, output_format):
@@ -558,6 +576,9 @@ with st.sidebar:
         "Prompts available: 13 | Temperature, top-p and top-k are sent to the "
         "Gemini API on every run."
     )
+    if available_models:
+        with st.expander("Models this key can list"):
+            st.write(", ".join(sorted(available_models)))
 
 with st.expander("What can CoachBot do? (13 prompts)"):
     st.table(
@@ -693,7 +714,7 @@ if submitted:
 
         st.markdown(f"### Running prompt {feature['id']:02d} - {feature['name']}")
         st.caption(
-            f"Model `{active_model or 'default'}` | temperature {temperature} | "
+            f"Model `{used_model or active_model or 'default'}` | temperature {temperature} | "
             f"top-p {top_p} | top-k {top_k} | max tokens {max_tokens} | "
             f"{sport} / {position} / {age_group}"
         )
@@ -701,25 +722,46 @@ if submitted:
         with st.spinner("CoachBot is writing your plan..."):
             started = time.time()
             answer = None
+            answer = None
+            used_model = ""
+            tried = []
+            msg = ""
             try:
-                response = client.models.generate_content(
-                    model=active_model or "gemini-1.5-pro",
-                    contents=prompt_text,
-                    config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_INSTRUCTION,
-                        temperature=temperature,
-                        top_p=top_p,
-                        top_k=int(top_k),
-                        max_output_tokens=int(max_tokens),
-                    ),
+                config = types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    temperature=temperature,
+                    top_p=top_p,
+                    top_k=int(top_k),
+                    max_output_tokens=int(max_tokens),
                 )
+                # Try the preferred models in order: a retired model answers 404,
+                # so the app walks down the list instead of failing the run.
+                for candidate in candidate_models(available_models):
+                    tried.append(candidate)
+                    try:
+                        response = client.models.generate_content(
+                            model=candidate,
+                            contents=prompt_text,
+                            config=config,
+                        )
+                    except Exception as model_exc:  # noqa: BLE001
+                        msg = str(model_exc)
+                        if "NOT_FOUND" in msg or "404" in msg or "no longer available" in msg:
+                            continue
+                        raise
+                    used_model = candidate
+                    answer = getattr(response, "text", None)
+                    break
                 elapsed = time.time() - started
-                answer = getattr(response, "text", None)
-                if not answer:
+                if answer is None and not used_model:
+                    answer = (
+                        "None of the models this key lists would answer. Models "
+                        f"tried: {', '.join(tried[:6])}. Error: {msg if tried else 'unknown'}"
+                    )
+                elif not answer:
                     answer = (
                         "The model returned no text. That usually means a safety "
-                        "filter blocked the answer. Prompt feedback: "
-                        f"{getattr(response, 'prompt_feedback', 'none')}"
+                        "filter blocked the answer."
                     )
             except Exception as exc:  # noqa: BLE001
                 elapsed = time.time() - started
@@ -746,7 +788,7 @@ if submitted:
                     "temperature": temperature,
                     "top_p": top_p,
                     "top_k": top_k,
-                    "model": active_model,
+                    "model": used_model or active_model,
                     "seconds": round(elapsed, 1),
                     "words": len(answer.split()),
                 }
