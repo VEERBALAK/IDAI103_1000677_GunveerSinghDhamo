@@ -557,7 +557,7 @@ if not api_key:
     )
     st.stop()
 
-client = genai.Client(api_key=api_key)
+client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
 try:
     available_models = list_generate_models(api_key[-6:])
     active_model = pick_model(available_models)
@@ -737,19 +737,30 @@ if submitted:
                 )
                 # Try the preferred models in order: a retired model answers 404,
                 # so the app walks down the list instead of failing the run.
+                RETRYABLE = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "overloaded", "high demand")
                 for candidate in candidate_models(available_models):
                     tried.append(candidate)
-                    try:
-                        response = client.models.generate_content(
-                            model=candidate,
-                            contents=prompt_text,
-                            config=config,
-                        )
-                    except Exception as model_exc:  # noqa: BLE001
-                        msg = str(model_exc)
-                        if "NOT_FOUND" in msg or "404" in msg or "no longer available" in msg:
-                            continue
-                        raise
+                    response = None
+                    for attempt in range(2):
+                        try:
+                            response = client.models.generate_content(
+                                model=candidate,
+                                contents=prompt_text,
+                                config=config,
+                            )
+                            break
+                        except Exception as model_exc:  # noqa: BLE001
+                            msg = str(model_exc)
+                            if "NOT_FOUND" in msg or "404" in msg or "no longer available" in msg:
+                                break  # retired model: move to the next one
+                            if any(token in msg for token in RETRYABLE) and attempt == 0:
+                                time.sleep(3)  # busy model: wait once, then retry
+                                continue
+                            if any(token in msg for token in RETRYABLE):
+                                break  # still busy: try the next model instead
+                            raise
+                    if response is None:
+                        continue
                     used_model = candidate
                     answer = getattr(response, "text", None)
                     break
