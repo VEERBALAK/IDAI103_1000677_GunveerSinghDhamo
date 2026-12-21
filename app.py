@@ -719,6 +719,7 @@ if submitted:
 
         # Try the fastest model first and stream the answer, so text appears as it
         # arrives instead of one long blocking call that can hit Google's deadline.
+        errors = []
         for candidate in candidate_models(available_models)[:3]:
             if time.time() - started > 70:
                 break
@@ -738,7 +739,8 @@ if submitted:
                     used_model = candidate
                     answer = "".join(chunks)
                     break
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{candidate}: {type(exc).__name__}: {str(exc)[:300]}")
                 if chunks:
                     used_model = candidate
                     answer = "".join(chunks)
@@ -776,6 +778,10 @@ if submitted:
                 "**Run CoachBot AI** again - it usually goes through on the next "
                 "try. Models tried: " + ", ".join(tried[:4]) + "."
             )
+            if errors:
+                with st.expander("Technical detail (for debugging)"):
+                    for line in errors:
+                        st.code(line)
 
 # ----------------------------------------------------------------------------
 # Session log
