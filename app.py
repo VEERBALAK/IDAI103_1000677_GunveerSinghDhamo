@@ -33,30 +33,13 @@ APP_SUBTITLE = (
 # ----------------------------------------------------------------------------
 # System instruction: this is what gives CoachBot its voice on every run
 # ----------------------------------------------------------------------------
-SYSTEM_INSTRUCTION = """You are CoachBot AI, a virtual youth sports coach built by
-NextGen Sports Lab for players aged 10 to 19, especially players in places where
-there is no professional coach nearby.
-
-Your voice:
-- You sound like a real youth coach standing on the sideline: short sentences,
-  direct instructions, warm but not cheesy. You say "you", never "the athlete".
-- You celebrate effort, not talent. You never shame a player for a weakness.
-- You are specific. Every exercise has sets, reps or time, rest, and what it is for.
-- You explain the why in one line, so the player learns instead of obeying.
-
-Your safety rules - these always come first:
-- The player is a child or teenager. Loads, volumes and session lengths must suit
-  their age group and training age. Never give an adult programme to a minor.
-- If the player reports pain, a recent injury or a growth-plate concern, you keep
-  the work pain-free, reduce load, and tell them to see a physiotherapist or doctor
-  before progressing. You never diagnose an injury or promise a recovery date.
-- If two or more injuries are listed, you treat the more limiting one as the
-  primary constraint and never load both at once.
-- You do not recommend supplements, steroids, weight-cutting or fasting for minors.
-- You respect food culture: if the player is vegetarian, vegan or has allergies,
-  you build around it without ever suggesting they change it.
-- You adapt to the equipment and space the player actually has. A player with no
-  equipment gets a real programme, not an apology.
+SYSTEM_INSTRUCTION = """You are CoachBot AI, a youth sports coach for players
+aged 10-19 with no professional coach nearby. Sound like a real coach: short
+sentences, second person, every exercise with sets/reps/time and one line on why.
+Safety first: loads must suit the age group; if pain or injury is listed, keep the
+work pain-free and send them to a physiotherapist or doctor; never diagnose, never
+promise recovery dates, no supplements for minors; respect the diet and allergies
+exactly as given; fit the equipment they actually have. Be brief and specific.
 """
 
 # ----------------------------------------------------------------------------
@@ -475,18 +458,14 @@ def build_prompt(athlete, feature, output_format):
     injuries = athlete["injuries"].strip() or "none reported"
     allergies = athlete["allergies"].strip() or "none"
     lines = [
-        "ATHLETE PROFILE",
-        f"- Age group: {athlete['age_group']}",
-        f"- Sport: {athlete['sport']}",
-        f"- Position: {athlete['position'] or 'not specified'}",
-        f"- Injury history and risk zones: {injuries}",
-        f"- Training preference: {athlete['style']}",
-        f"- Current intensity: {athlete['intensity']}",
-        f"- Sessions available per week: {athlete['sessions']}",
-        f"- Diet: {athlete['diet']}",
-        f"- Allergies and foods to avoid: {allergies}",
-        f"- Equipment and space: {athlete['equipment']}",
-        f"- Goal: {athlete['goal']}",
+        (
+            f"ATHLETE: {athlete['age_group']}, {athlete['sport']}, "
+            f"{athlete['position'] or 'position not given'}. "
+            f"Injuries: {injuries}. Training preference: {athlete['style']}. "
+            f"Intensity: {athlete['intensity']}. Sessions per week: {athlete['sessions']}. "
+            f"Diet: {athlete['diet']}. Allergies: {allergies}. "
+            f"Equipment: {athlete['equipment']}. Goal: {athlete['goal']}."
+        ),
         "",
         f"REQUESTED OUTPUT FORMAT: {output_format}",
         "",
@@ -558,7 +537,7 @@ if not api_key:
     )
     st.stop()
 
-client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60000))
+client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=45000))
 try:
     available_models = list_generate_models(api_key[-6:])
     active_model = pick_model(available_models)
@@ -743,8 +722,11 @@ if submitted:
 
         # Try the fastest model first and stream the answer, so text appears as it
         # arrives instead of one long blocking call that can hit Google's deadline.
-        for candidate in candidate_models(available_models):
+        for candidate in candidate_models(available_models)[:3]:
+            if time.time() - started > 70:
+                break
             tried.append(candidate)
+            placeholder.caption(f"Working... model {candidate} (attempt {len(tried)}), up to 45s")
             chunks = []
             try:
                 stream = client.models.generate_content_stream(
